@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 
 	"github.com/smarty/gcs"
 	"github.com/smarty/satisfy/v2/internal/model"
@@ -48,12 +49,18 @@ func (this *GoogleCloudStorageClient) do(request *http.Request) (*http.Response,
 }
 
 func (this *GoogleCloudStorageClient) Upload(ctx context.Context, request model.UploadRequest) error {
-	gcsRequest, err := this.newRequest(ctx, "PUT", request.RemoteAddress,
+	options := []gcs.Option{
 		gcs.PutWithContent(withoutClose{Reader: request.Body}),
 		gcs.PutWithContentLength(request.Size),
 		gcs.PutWithContentMD5(request.Checksum),
 		gcs.PutWithContentType(request.ContentType),
-	)
+	}
+	if request.IfGenerationMatch != nil {
+		// Passed as an option (not set on the built request) so the gcs library
+		// includes the header in the string-to-sign for private-key credentials.
+		options = append(options, gcs.PutWithGeneration(strconv.FormatInt(*request.IfGenerationMatch, 10)))
+	}
+	gcsRequest, err := this.newRequest(ctx, "PUT", request.RemoteAddress, options...)
 	if err != nil {
 		return err
 	}
@@ -101,8 +108,19 @@ func (this *GoogleCloudStorageClient) body(request *http.Request, address url.UR
 		_ = response.Body.Close()
 		return nil, model.NewStatusCodeError(response.StatusCode, this.expectedStatus, address)
 	}
+	if generation, err := strconv.ParseInt(response.Header.Get("x-goog-generation"), 10, 64); err == nil {
+		return generationBody{ReadCloser: response.Body, generation: generation}, nil
+	}
 	return response.Body, nil
 }
+
+// generationBody is a downloaded body that knows its object's generation.
+type generationBody struct {
+	io.ReadCloser
+	generation int64
+}
+
+func (this generationBody) Generation() int64 { return this.generation }
 
 // Size uses an HTTP HEAD to find out how many bytes are available in total.
 func (this *GoogleCloudStorageClient) Size(ctx context.Context, address url.URL) (int64, error) {
