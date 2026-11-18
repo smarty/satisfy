@@ -57,7 +57,9 @@ func (this *Client) resolveManifest(ctx context.Context, public PackageRef, vers
 }
 
 // OpenArchive streams the archive of the package version that manifest
-// describes (see Manifest). The caller must Close the returned reader.
+// describes (see Manifest). The caller must Close the returned reader. ctx
+// governs the whole download: when the connection fails part-way, reading
+// resumes where it stopped, using ctx.
 //
 // Gzip and zstd archives are read as they download, without writing anything
 // to disk. A zip archive cannot be read that way: OpenArchive downloads it in
@@ -80,6 +82,7 @@ func (this *Client) OpenArchive(ctx context.Context, public PackageRef, manifest
 	if err != nil {
 		return nil, err
 	}
+	body = packaging.NewResumingReader(ctx, this.storage, address, body, manifest.Archive.Size)
 	hashed := packaging.NewHashReader(body, md5.New())
 	reader, decompressor, err := packaging.OpenArchiveReader(hashed, manifest.Archive.CompressionAlgorithm, this.progress)
 	if err != nil {

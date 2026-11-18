@@ -111,6 +111,30 @@ func (this *GoogleCloudStorageClientFixture) TestDownloadReportsObjectGeneration
 	this.So(generational.Generation(), should.Equal, int64(1700000000000001))
 }
 
+func (this *GoogleCloudStorageClientFixture) TestSeekRequestsTheRangeAndAcceptsPartialContent() {
+	this.client = NewGoogleCloudStorageClient(&http.Client{Transport: this.transport},
+		StaticCredentials(gcs.Credentials{BearerToken: "Bearer token"}), []int{http.StatusOK, http.StatusPartialContent})
+	this.transport.status = http.StatusPartialContent
+
+	body, err := this.client.Seek(context.Background(), this.address, 10, 19)
+
+	this.So(err, should.BeNil)
+	this.So(body, should.NotBeNil)
+	this.So(this.transport.request.Header.Get("Range"), should.Equal, "bytes=10-19")
+}
+
+func (this *GoogleCloudStorageClientFixture) TestSeekRefusesAResponseThatIgnoredTheRange() {
+	this.client = NewGoogleCloudStorageClient(&http.Client{Transport: this.transport},
+		StaticCredentials(gcs.Credentials{BearerToken: "Bearer token"}), []int{http.StatusOK, http.StatusPartialContent})
+	this.transport.status = http.StatusOK // the whole object
+
+	body, err := this.client.Seek(context.Background(), this.address, 10, 19)
+
+	this.So(body, should.BeNil)
+	this.So(err, should.NotBeNil)
+	this.So(errors.Is(err, model.ErrRetryable), should.BeFalse)
+}
+
 func (this *GoogleCloudStorageClientFixture) TestServerErrorsAreRetryableForEveryOperation() {
 	for _, status := range []int{http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable} {
 		this.transport.status = status

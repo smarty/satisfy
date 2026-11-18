@@ -83,19 +83,25 @@ func (this *GoogleCloudStorageClient) Download(ctx context.Context, address url.
 	if err != nil {
 		return nil, err
 	}
-	return this.body(gcsRequest, address)
+	return this.body(gcsRequest, address, false)
 }
 
+// Seek downloads bytes start through end of the object at address. Storage
+// that ignores the Range header answers 200 with the whole object, which
+// would be appended at the wrong offset, so anything but 206 Partial Content
+// fails, and is not retried: the same request would get the same answer.
 func (this *GoogleCloudStorageClient) Seek(ctx context.Context, address url.URL, start, end int64) (io.ReadCloser, error) {
 	gcsRequest, err := this.newRequest(ctx, "GET", address)
 	if err != nil {
 		return nil, err
 	}
 	gcsRequest.Header.Add("Range", fmt.Sprintf("bytes=%d-%d", start, end))
-	return this.body(gcsRequest, address)
+	return this.body(gcsRequest, address, true)
 }
 
-func (this *GoogleCloudStorageClient) body(request *http.Request, address url.URL) (io.ReadCloser, error) {
+// body sends request and returns the response body. When partial is set, the
+// response must be 206 Partial Content (see Seek).
+func (this *GoogleCloudStorageClient) body(request *http.Request, address url.URL, partial bool) (io.ReadCloser, error) {
 	response, err := this.do(request)
 	if err != nil {
 		return nil, err
@@ -104,6 +110,11 @@ func (this *GoogleCloudStorageClient) body(request *http.Request, address url.UR
 		_, _ = io.Copy(io.Discard, response.Body)
 		_ = response.Body.Close()
 		return nil, this.statusError(response.StatusCode, address)
+	}
+	if partial && response.StatusCode != http.StatusPartialContent {
+		_ = response.Body.Close() // don't read the whole object just to discard it
+		return nil, fmt.Errorf("storage ignored the requested range of [%s] and answered %d instead of %d",
+			address.String(), response.StatusCode, http.StatusPartialContent)
 	}
 	if generation, err := strconv.ParseInt(response.Header.Get("x-goog-generation"), 10, 64); err == nil {
 		return generationBody{ReadCloser: response.Body, generation: generation}, nil
