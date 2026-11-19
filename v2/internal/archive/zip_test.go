@@ -193,3 +193,14 @@ func (this *ZipArchiveFixture) TestDownloadFailureIsReturnedAsError() {
 	this.So(reader, should.BeNil)
 	this.So(errors.Is(err, failure), should.BeTrue)
 }
+
+func (this *ZipArchiveFixture) TestReadBeforeNextReturnsEOF() {
+	this.writeArchive(flate.BestCompression)
+	reader := this.openReader(bytes.NewReader(this.buffer.Bytes()))
+	defer func() { _ = reader.Close() }()
+
+	n, err := reader.Read(make([]byte, 8))
+
+	this.So(n, should.Equal, 0)
+	this.So(err, should.Equal, io.EOF)
+}

@@ -94,7 +94,12 @@ func (this *ZipArchiveReader) DownloadArchiveToTemp(reader io.Reader) error {
 	return err
 }
 
+// Read reads the current entry's contents. Like tar.Reader, it returns io.EOF
+// before the first call to Next.
 func (this *ZipArchiveReader) Read(p []byte) (n int, err error) {
+	if this.currentZipFileReader == nil {
+		return 0, io.EOF
+	}
 	return this.currentZipFileReader.Read(p)
 }
 
