@@ -68,7 +68,10 @@ func (this *ZipArchiveReader) Next() (*tar.Header, error) {
 	}, nil
 }
 
-func (this *ZipArchiveReader) DownloadArchiveToTemp(reader io.Reader) error {
+// DownloadArchiveToTemp copies the archive into a temporary file, which zip
+// needs for random access. Progress is reported against expectedSize, the
+// archive size from the manifest (zero when unknown).
+func (this *ZipArchiveReader) DownloadArchiveToTemp(reader io.Reader, expectedSize int64) error {
 	tmp, err := os.CreateTemp("", "archive-*.zip")
 	if err != nil {
 		return err
@@ -76,7 +79,7 @@ func (this *ZipArchiveReader) DownloadArchiveToTemp(reader io.Reader) error {
 
 	this.file = tmp
 
-	progress := NewProgressCounter(this.progress, model.ProgressDownloading, "zip archive", this.size)
+	progress := NewProgressCounter(this.progress, model.ProgressDownloading, "zip archive", expectedSize)
 
 	multiWriter := io.MultiWriter(tmp, progress)
 	this.size, err = io.Copy(multiWriter, reader)
@@ -119,9 +122,12 @@ func (this *ZipArchiveReader) Close() error {
 	return nil
 }
 
-func NewZipArchiveReader(reader io.Reader, progress model.ProgressFunc) (io.ReadCloser, error) {
+// NewZipArchiveReader downloads a zip archive of size bytes (zero when
+// unknown, used only to report progress) into a temporary file, which Close
+// removes, and reads its entries from there.
+func NewZipArchiveReader(reader io.Reader, size int64, progress model.ProgressFunc) (io.ReadCloser, error) {
 	zipArchiveReader := &ZipArchiveReader{progress: progress}
-	err := zipArchiveReader.DownloadArchiveToTemp(reader)
+	err := zipArchiveReader.DownloadArchiveToTemp(reader, size)
 	if err != nil {
 		_ = zipArchiveReader.Close()
 		return nil, fmt.Errorf("failed to download zip archive: %w", err)

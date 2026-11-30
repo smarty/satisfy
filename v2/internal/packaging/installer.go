@@ -106,7 +106,7 @@ func (this *PackageInstaller) InstallPackage(ctx context.Context, manifest model
 	defer closeResource(resuming)
 	checksumReader := NewHashReader(resuming, md5.New())
 
-	reader, decompressor, err := OpenArchiveReader(checksumReader, manifest.Archive.CompressionAlgorithm, this.progress)
+	reader, decompressor, err := OpenArchiveReader(checksumReader, manifest.Archive.CompressionAlgorithm, manifest.Archive.Size, this.progress)
 	if err != nil {
 		return err
 	}
@@ -234,23 +234,23 @@ func ComposeManifestPath(localPath, packageName string) string {
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-var decompressors = map[string]func(source io.Reader, progress model.ProgressFunc) (io.ReadCloser, error){
+var decompressors = map[string]func(source io.Reader, size int64, progress model.ProgressFunc) (io.ReadCloser, error){
 	"zstd": newZStdReader,
 	"zip":  newZipReader,
 	"gzip": newGZipReader,
 }
 
-func newZStdReader(source io.Reader, _ model.ProgressFunc) (io.ReadCloser, error) {
+func newZStdReader(source io.Reader, _ int64, _ model.ProgressFunc) (io.ReadCloser, error) {
 	reader, err := zstd.NewReader(source)
 	if err != nil {
 		return nil, err
 	}
 	return reader.IOReadCloser(), nil
 }
-func newZipReader(source io.Reader, progress model.ProgressFunc) (io.ReadCloser, error) {
-	return archive.NewZipArchiveReader(source, progress)
+func newZipReader(source io.Reader, size int64, progress model.ProgressFunc) (io.ReadCloser, error) {
+	return archive.NewZipArchiveReader(source, size, progress)
 }
-func newGZipReader(source io.Reader, _ model.ProgressFunc) (io.ReadCloser, error) {
+func newGZipReader(source io.Reader, _ int64, _ model.ProgressFunc) (io.ReadCloser, error) {
 	return gzip.NewReader(source)
 }
 
@@ -263,13 +263,14 @@ type ArchiveReader interface {
 
 // OpenArchiveReader decompresses source with the named algorithm and returns
 // a reader of the archive's entries, along with the decompressor, which the
-// caller must close.
-func OpenArchiveReader(source io.Reader, algorithm string, progress model.ProgressFunc) (ArchiveReader, io.Closer, error) {
+// caller must close. size is the compressed archive's size from the manifest,
+// used to report the progress of downloading a zip archive.
+func OpenArchiveReader(source io.Reader, algorithm string, size int64, progress model.ProgressFunc) (ArchiveReader, io.Closer, error) {
 	factory, found := decompressors[algorithm]
 	if !found {
 		return nil, nil, fmt.Errorf("unsupported compression algorithm: %q", algorithm)
 	}
-	decompressor, err := factory(source, progress)
+	decompressor, err := factory(source, size, progress)
 	if err != nil {
 		return nil, nil, err
 	}

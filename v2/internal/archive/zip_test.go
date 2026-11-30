@@ -208,14 +208,14 @@ func buildBinaryPayload() []byte {
 }
 
 func (this *ZipArchiveFixture) openReader(source io.Reader) *ZipArchiveReader {
-	reader, err := NewZipArchiveReader(source, nil)
+	reader, err := NewZipArchiveReader(source, 0, nil)
 	this.So(err, should.BeNil)
 	return reader.(*ZipArchiveReader)
 }
 
 func (this *ZipArchiveFixture) TestDownloadFailureIsReturnedAsError() {
 	failure := errors.New("connection reset")
-	reader, err := NewZipArchiveReader(iotest.ErrReader(failure), nil)
+	reader, err := NewZipArchiveReader(iotest.ErrReader(failure), 0, nil)
 	this.So(reader, should.BeNil)
 	this.So(errors.Is(err, failure), should.BeTrue)
 }
@@ -223,7 +223,7 @@ func (this *ZipArchiveFixture) TestDownloadFailureIsReturnedAsError() {
 func (this *ZipArchiveFixture) TestDownloadFailureStopsProgressReports() {
 	var reports []model.Progress
 	var lock sync.Mutex
-	_, err := NewZipArchiveReader(iotest.ErrReader(errors.New("connection reset")), func(progress model.Progress) {
+	_, err := NewZipArchiveReader(iotest.ErrReader(errors.New("connection reset")), 0, func(progress model.Progress) {
 		lock.Lock()
 		defer lock.Unlock()
 		reports = append(reports, progress)
@@ -235,6 +235,30 @@ func (this *ZipArchiveFixture) TestDownloadFailureStopsProgressReports() {
 	this.So(reports, should.NotBeEmpty)
 	if len(reports) > 0 {
 		this.So(reports[len(reports)-1].Done, should.BeTrue) // Close ran, so no reports follow
+	}
+}
+
+func (this *ZipArchiveFixture) TestDownloadProgressReportsTheExpectedSize() {
+	this.writeArchive(flate.BestCompression)
+	size := int64(this.buffer.Len())
+	var reports []model.Progress
+	var lock sync.Mutex
+
+	reader, err := NewZipArchiveReader(bytes.NewReader(this.buffer.Bytes()), size, func(progress model.Progress) {
+		lock.Lock()
+		defer lock.Unlock()
+		reports = append(reports, progress)
+	})
+	this.So(err, should.BeNil)
+	defer func() { _ = reader.Close() }()
+
+	lock.Lock()
+	defer lock.Unlock()
+	this.So(reports, should.NotBeEmpty)
+	if len(reports) > 0 {
+		last := reports[len(reports)-1]
+		this.So(last.Total, should.Equal, size)
+		this.So(last.Written, should.Equal, size)
 	}
 }
 

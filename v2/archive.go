@@ -84,7 +84,7 @@ func (this *Client) OpenArchive(ctx context.Context, public PackageRef, manifest
 	}
 	body = packaging.NewResumingReader(ctx, this.storage, address, body, manifest.Archive.Size)
 	hashed := packaging.NewHashReader(body, md5.New())
-	reader, decompressor, err := packaging.OpenArchiveReader(hashed, manifest.Archive.CompressionAlgorithm, this.progress)
+	reader, decompressor, err := packaging.OpenArchiveReader(hashed, manifest.Archive.CompressionAlgorithm, manifest.Archive.Size, this.progress)
 	if err != nil {
 		_ = body.Close()
 		return nil, err
