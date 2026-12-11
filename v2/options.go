@@ -57,6 +57,9 @@ func WithCredentials(credentials gcs.Credentials) Option {
 // credentials are used until they are 45 minutes old, and a 401 response
 // discards them. Without this option or WithCredentials,
 // credentials are discovered from the environment by gcs.NewCredentialsReader.
+// When the reader finds no credentials at all (gcs.ErrCredentialsFailure),
+// downloads are sent without them, which works for publicly readable
+// packages; uploads and tag changes still fail.
 func WithCredentialsReader(reader gcs.CredentialsReader) Option {
 	return func(this *clientConfig) {
 		this.credentials = storage.NewRefreshingCredentials(reader, "", storage.DefaultCredentialsMaxAge)

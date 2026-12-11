@@ -2,12 +2,15 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/smarty/gcs"
 	"github.com/smarty/satisfy/v2/internal/model"
@@ -36,6 +39,29 @@ func (this *GoogleCloudStorageClient) newRequest(ctx context.Context, method str
 	}, options...)
 	return gcs.NewRequest(method, options...)
 }
+
+// newReadRequest builds a GET or HEAD request. When no credentials can be
+// discovered at all, the request is sent without them (anonymous is true),
+// which succeeds for publicly readable objects. Credentials that are
+// configured but cannot be read are still an error.
+func (this *GoogleCloudStorageClient) newReadRequest(ctx context.Context, method string, address url.URL) (request *http.Request, anonymous bool, err error) {
+	request, err = this.newRequest(ctx, method, address)
+	if !errors.Is(err, gcs.ErrCredentialsFailure) {
+		return request, false, err
+	}
+	target := url.URL{
+		Scheme: anonymousScheme,
+		Host:   anonymousHost,
+		Path:   path.Join("/", address.Host, strings.TrimPrefix(address.Path, "/")),
+	}
+	request, err = http.NewRequestWithContext(ctx, method, target.String(), nil)
+	return request, true, err
+}
+
+const (
+	anonymousScheme = "https"
+	anonymousHost   = "storage.googleapis.com"
+)
 
 func (this *GoogleCloudStorageClient) do(request *http.Request) (*http.Response, error) {
 	response, err := this.client.Do(request)
@@ -73,17 +99,17 @@ func (this *GoogleCloudStorageClient) Upload(ctx context.Context, request model.
 	_, _ = io.Copy(io.Discard, response.Body)
 
 	if !this.isExpectedStatus(response.StatusCode) {
-		return this.statusError(response.StatusCode, request.RemoteAddress)
+		return this.statusError(response.StatusCode, request.RemoteAddress, false)
 	}
 	return nil
 }
 
 func (this *GoogleCloudStorageClient) Download(ctx context.Context, address url.URL) (io.ReadCloser, error) {
-	gcsRequest, err := this.newRequest(ctx, "GET", address)
+	gcsRequest, anonymous, err := this.newReadRequest(ctx, "GET", address)
 	if err != nil {
 		return nil, err
 	}
-	return this.body(gcsRequest, address, false)
+	return this.body(gcsRequest, address, anonymous, false)
 }
 
 // Seek downloads bytes start through end of the object at address. Storage
@@ -91,17 +117,18 @@ func (this *GoogleCloudStorageClient) Download(ctx context.Context, address url.
 // would be appended at the wrong offset, so anything but 206 Partial Content
 // fails, and is not retried: the same request would get the same answer.
 func (this *GoogleCloudStorageClient) Seek(ctx context.Context, address url.URL, start, end int64) (io.ReadCloser, error) {
-	gcsRequest, err := this.newRequest(ctx, "GET", address)
+	gcsRequest, anonymous, err := this.newReadRequest(ctx, "GET", address)
 	if err != nil {
 		return nil, err
 	}
 	gcsRequest.Header.Add("Range", fmt.Sprintf("bytes=%d-%d", start, end))
-	return this.body(gcsRequest, address, true)
+	return this.body(gcsRequest, address, anonymous, true)
 }
 
 // body sends request and returns the response body. When partial is set, the
-// response must be 206 Partial Content (see Seek).
-func (this *GoogleCloudStorageClient) body(request *http.Request, address url.URL, partial bool) (io.ReadCloser, error) {
+// response must be 206 Partial Content (see Seek). anonymous reports that the
+// request was sent without credentials (see newReadRequest).
+func (this *GoogleCloudStorageClient) body(request *http.Request, address url.URL, anonymous, partial bool) (io.ReadCloser, error) {
 	response, err := this.do(request)
 	if err != nil {
 		return nil, err
@@ -109,7 +136,7 @@ func (this *GoogleCloudStorageClient) body(request *http.Request, address url.UR
 	if !this.isExpectedStatus(response.StatusCode) {
 		_, _ = io.Copy(io.Discard, response.Body)
 		_ = response.Body.Close()
-		return nil, this.statusError(response.StatusCode, address)
+		return nil, this.statusError(response.StatusCode, address, anonymous)
 	}
 	if partial && response.StatusCode != http.StatusPartialContent {
 		_ = response.Body.Close() // don't read the whole object just to discard it
@@ -132,7 +159,7 @@ func (this generationBody) Generation() int64 { return this.generation }
 
 // Size uses an HTTP HEAD to find out how many bytes are available in total.
 func (this *GoogleCloudStorageClient) Size(ctx context.Context, address url.URL) (int64, error) {
-	gcsRequest, err := this.newRequest(ctx, "HEAD", address)
+	gcsRequest, anonymous, err := this.newReadRequest(ctx, "HEAD", address)
 	if err != nil {
 		return 0, err
 	}
@@ -142,16 +169,22 @@ func (this *GoogleCloudStorageClient) Size(ctx context.Context, address url.URL)
 	}
 	_ = response.Body.Close()
 	if !this.isExpectedStatus(response.StatusCode) {
-		return 0, this.statusError(response.StatusCode, address)
+		return 0, this.statusError(response.StatusCode, address, anonymous)
 	}
 	return response.ContentLength, nil
 }
 
 // statusError reports an unexpected status, marking it retryable when sending
 // the same request again may succeed. A 401 is retryable only when the
-// credentials can be read again (they may have expired).
-func (this *GoogleCloudStorageClient) statusError(statusCode int, address url.URL) error {
+// credentials can be read again (they may have expired). A 401 or 403 to a
+// request sent without credentials is not retryable, and says why it was
+// sent without them.
+func (this *GoogleCloudStorageClient) statusError(statusCode int, address url.URL, anonymous bool) error {
 	err := model.NewStatusCodeError(statusCode, this.expectedStatus, address)
+	if anonymous && (statusCode == http.StatusUnauthorized || statusCode == http.StatusForbidden) {
+		return fmt.Errorf("%w (no Google credentials were found, so the request was sent without them, "+
+			"which works only for publicly readable objects)", err)
+	}
 	if statusCode == http.StatusUnauthorized {
 		invalidator, ok := this.credentials.(interface{ Invalidate() })
 		if !ok {
