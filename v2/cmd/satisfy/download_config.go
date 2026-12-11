@@ -162,7 +162,7 @@ func emitExampleDependenciesFile(output io.Writer) {
 	listing.Listing = append(listing.Listing, satisfy.Dependency{
 		PackageName:    "example_package_name",
 		PackageVersion: "0.0.1",
-		RemoteAddress:  satisfy.URL{Scheme: "gcs", Host: "bucket_name", Path: "/path/prefix"},
+		RemoteAddress:  satisfy.URL{Scheme: "gs", Host: "bucket_name", Path: "/path/prefix"},
 		LocalDirectory: "local/path",
 	})
 	raw, _ := json.Marshal(listing, jsontext.WithIndent("  ")) // the example always marshals

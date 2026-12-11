@@ -56,7 +56,7 @@ func (this *remotePackageFlags) resolve() (ref satisfy.PackageRef, err error) {
 		return satisfy.PackageRef{}, errors.New("-package is required")
 	}
 
-	ref.RemoteAddress = satisfy.URL{Scheme: "gcs", Host: this.bucket}
+	ref.RemoteAddress = satisfy.URL{Scheme: "gs", Host: this.bucket}
 	if prefix := strings.Trim(this.prefix, "/"); prefix != "" {
 		ref.RemoteAddress.Path = "/" + prefix
 	}

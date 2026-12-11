@@ -6,12 +6,12 @@ import (
 	"github.com/smarty/satisfy/v2/internal/model"
 )
 
-// URL is a remote storage address such as gcs://bucket/path/prefix. It
+// URL is a remote storage address such as gs://bucket/path/prefix. It
 // marshals to and from a JSON string. Build one directly, e.g.
-// URL{Scheme: "gcs", Host: "bucket"}, or with ParseURL.
+// URL{Scheme: "gs", Host: "bucket"}, or with ParseURL.
 type URL url.URL
 
-// String returns the address in URL form, e.g. "gcs://bucket/prefix".
+// String returns the address in URL form, e.g. "gs://bucket/prefix".
 func (this URL) String() string { return model.URL(this).String() }
 
 // MarshalJSON writes the address as a JSON string. It has a value receiver so
@@ -25,7 +25,7 @@ func (this *URL) UnmarshalJSON(raw []byte) error { return (*model.URL)(this).Unm
 // PackageRef identifies a package on remote storage.
 type PackageRef struct {
 	// RemoteAddress is the address under which packages live, e.g.
-	// gcs://bucket/prefix.
+	// gs://bucket/prefix.
 	RemoteAddress URL `json:"remote_address"`
 
 	// Name is the package's name, e.g. "my/package". Leading and trailing
@@ -43,7 +43,7 @@ type Dependency struct {
 	PackageVersion string `json:"package_version"`
 
 	// RemoteAddress is the address under which the package lives, e.g.
-	// gcs://bucket/prefix.
+	// gs://bucket/prefix.
 	RemoteAddress URL `json:"remote_address"`
 
 	// LocalDirectory is the directory the package is installed into. It is
@@ -76,7 +76,7 @@ type PackageConfig struct {
 	PackageVersion string `json:"package_version"`
 
 	// RemoteAddress is the address under which packages live, e.g.
-	// gcs://bucket/prefix.
+	// gs://bucket/prefix.
 	RemoteAddress URL `json:"remote_address"`
 
 	// Tags are pointed at the uploaded version, e.g. "stable". Optional.
@@ -89,7 +89,7 @@ type TagModification struct {
 	PackageName string `json:"package_name"`
 
 	// RemoteAddress is the address under which the package lives, e.g.
-	// gcs://bucket/prefix.
+	// gs://bucket/prefix.
 	RemoteAddress URL `json:"remote_address"`
 
 	// Add creates each tag, or moves it to a new version when it exists.
