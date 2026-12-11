@@ -13,7 +13,7 @@
 //	err := client.Install(ctx, satisfy.Dependency{
 //		PackageName:    "my/package",
 //		PackageVersion: "1.2.3",
-//		RemoteAddress:  satisfy.URL{Scheme: "gcs", Host: "my-bucket"},
+//		RemoteAddress:  satisfy.URL{Scheme: "gs", Host: "my-bucket"},
 //		LocalDirectory: "deps/my-package",
 //	})
 //

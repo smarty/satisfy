@@ -34,7 +34,7 @@ func (this *URL) UnmarshalJSON(p []byte) error {
 	return err
 }
 
-// String returns the address in URL form, e.g. "gcs://bucket/prefix".
+// String returns the address in URL form, e.g. "gs://bucket/prefix".
 func (this URL) String() string {
 	return this.Value().String()
 }

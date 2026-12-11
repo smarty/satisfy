@@ -119,7 +119,7 @@ cat dependencies.json | satisfy
     {
       "package_name": "cat-sound-data",
       "package_version": "latest",
-      "remote_address": "gcs://cats-data-dev",
+      "remote_address": "gs://cats-data-dev",
       "local_directory": "."
     }
   ]
@@ -127,7 +127,7 @@ cat dependencies.json | satisfy
 ```
 
 - `remote_address` is the bucket (and optional path prefix), e.g.
-  `gcs://bucket/releases`.
+  `gs://bucket/releases`. `gcs://` is accepted as an alias for `gs://`.
 - `local_directory` is where the archive is extracted. `~/`, `$HOME`, and
   `${HOME}` prefixes are expanded.
 - An optional top-level `"credentials"` field supplies an OAuth access token,
@@ -167,7 +167,7 @@ satisfy upload -json upload.json
   "package_version": "2026.02.B",
   "compression_algorithm": "zstd",
   "compression_level": 9,
-  "remote_address": "gcs://cats-data-dev",
+  "remote_address": "gs://cats-data-dev",
   "tags": ["experimental"],
   "source_path": "/data/satisfy/cats"
 }
@@ -268,7 +268,7 @@ Put a tag name where you would put a version:
     {
       "package_name": "cat-sound-data",
       "package_version": "stable",
-      "remote_address": "gcs://cats-data-dev",
+      "remote_address": "gs://cats-data-dev",
       "local_directory": "."
     }
   ]
@@ -294,7 +294,7 @@ being uploaded:
   "package_version": "2026.02.B",
   "compression_algorithm": "zstd",
   "compression_level": 9,
-  "remote_address": "gcs://cats-data-dev",
+  "remote_address": "gs://cats-data-dev",
   "tags": ["experimental"],
   "source_path": "/data/satisfy/cats"
 }
@@ -344,7 +344,7 @@ satisfy tags modify -json modify-tags.json
 ```json
 {
   "package_name": "cat-sound-data",
-  "remote_address": "gcs://cats-data-dev",
+  "remote_address": "gs://cats-data-dev",
   "add": [
     { "name": "stable",         "version": "2026.02.A" },
     { "name": "whiskers-favorite", "version": "2026.01.B" }
@@ -388,8 +388,8 @@ client := satisfy.New(
 )
 
 // Remote addresses are satisfy.URL values: build one directly, e.g.
-// satisfy.URL{Scheme: "gcs", Host: "cats-data-dev"}, or parse one.
-remoteAddress, err := satisfy.ParseURL("gcs://cats-data-dev") // or just "cats-data-dev"
+// satisfy.URL{Scheme: "gs", Host: "cats-data-dev"}, or parse one.
+remoteAddress, err := satisfy.ParseURL("gs://cats-data-dev") // or "gcs://cats-data-dev", or just "cats-data-dev"
 
 // Install (download) packages; already-installed versions are skipped.
 err = client.Install(ctx, satisfy.Dependency{
@@ -476,7 +476,7 @@ ready. v0 stays available at `github.com/smarty/satisfy`.
 | `contracts.PackageConfig`, `contracts.Dependency`, `contracts.Manifest`, `contracts.URL` | `satisfy.PackageConfig`, `satisfy.Dependency`, `satisfy.Manifest`, `satisfy.URL` (same JSON; same fields except `PackageConfig.RemoteAddressPrefix *URL`, which is now `RemoteAddress URL`) |
 | `contracts.DependencyListing` and its `Validate()` | `client.Install(ctx, dependencies...)`, which validates them; `satisfy.ValidateDependencies(dependencies...)` to check without installing. `~` and `$HOME` in `LocalDirectory` are no longer expanded. |
 | `contracts.TagModificationConfig` | `satisfy.TagModification` (`RemoteAddress` is a `URL` value, not a pointer) |
-| `url.Parse(address)` then `contracts.URL(*parsed)` | `satisfy.ParseURL("gcs://bucket/prefix")` (a bare `bucket/prefix` works too) |
+| `url.Parse(address)` then `contracts.URL(*parsed)` | `satisfy.ParseURL("gs://bucket/prefix")` (`gcs://` and a bare `bucket/prefix` work too; other schemes are rejected) |
 | `contracts.IsNotFound(err)` | `errors.Is(err, satisfy.ErrNotFound)` |
 | `errors.As` with `*contracts.StatusCodeError`, then `StatusCode()` | `satisfy.StatusCode(err)` |
 | `transfer.FileWrapper` for re-sendable upload bodies | not needed: retries send the body again |

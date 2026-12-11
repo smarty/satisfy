@@ -34,6 +34,12 @@ func (this *ParseLatestConfigFixture) TestBucketWithSchemeIsRejected() {
 	this.So(err.Error(), should.ContainSubstring, "bare bucket name")
 }
 
+func (this *ParseLatestConfigFixture) TestBucketAndPathBecomeGSAddress() {
+	config, err := parseLatestConfig([]string{"-bucket", "my-bucket", "-path", "/releases/", "-package", "p"}, io.Discard)
+	this.So(err, should.BeNil)
+	this.So(config.Package.RemoteAddress.String(), should.Equal, "gs://my-bucket/releases")
+}
+
 func (this *ParseLatestConfigFixture) TestMissingPackageIsRejected() {
 	_, err := parseLatestConfig([]string{"-bucket", "my-bucket"}, io.Discard)
 	this.So(err, should.NotBeNil)
