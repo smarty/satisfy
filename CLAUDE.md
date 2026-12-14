@@ -18,6 +18,7 @@ The Makefile runs Go in `v2/` (`go -C v2 ...`).
 ```bash
 make test        # go mod tidy + go fmt, then tests
 make coverage    # race detector + atomic coverage
+make test.security  # tests, then govulncheck (CI and image/publish run it)
 make compile     # build ./workspace/satisfy (uses OS/CPU env vars)
 make build       # coverage + compile
 make image       # Docker image

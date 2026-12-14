@@ -508,9 +508,10 @@ All development happens in the `v2/` module; the repository root holds the
 deprecated v0 module. The Makefile targets operate on `v2/`:
 
 ```bash
-make test        # format the code, then run the tests
-make coverage    # run the tests with the race detector
-make compile     # build the binary into ./workspace/satisfy
+make test          # format the code, then run the tests
+make coverage      # run the tests with the race detector
+make test.security # run the tests, then scan for known vulnerabilities (govulncheck)
+make compile       # build the binary into ./workspace/satisfy
 ```
 
 ---

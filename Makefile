@@ -19,6 +19,9 @@ fmt:
 coverage:
 	$(GO) test -timeout=5s -race -covermode=atomic -short ./...
 
+test.security: test
+	$(GO) run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
 clean:
 	rm -rf workspace/ coverage.txt
 
@@ -34,14 +37,14 @@ install: coverage
 
 image: OS  ?= linux
 image: CPU ?= amd64
-image: build
+image: build test.security
 	docker build . --no-cache --rm -t "$(IMAGE)"
 
 publish: image
 	docker push "$(IMAGE)"
 
-publish-amd: build
+publish-amd: build test.security
 	docker build . --no-cache --rm -t "$(IMAGEARCH)"
 	docker push "$(IMAGEARCH)"
 
-.PHONY: test fmt coverage clean compile build install image publish
+.PHONY: test test.security fmt coverage clean compile build install image publish publish-amd
