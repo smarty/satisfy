@@ -208,6 +208,95 @@ func (this *GoogleCloudStorageClientFixture) TestTransportErrorsAreRetryableAndI
 	this.So(isNetError, should.BeTrue)
 }
 
+// withoutCredentials makes the client find no credentials at all, as when
+// none are configured in the environment.
+func (this *GoogleCloudStorageClientFixture) withoutCredentials(expectedStatus ...int) *fakeCredentialsReader {
+	reader := &fakeCredentialsReader{err: gcs.ErrCredentialsFailure}
+	this.client = NewGoogleCloudStorageClient(&http.Client{Transport: this.transport},
+		NewRefreshingCredentials(reader, "", DefaultCredentialsMaxAge), append([]int{http.StatusOK}, expectedStatus...))
+	return reader
+}
+
+func (this *GoogleCloudStorageClientFixture) assertAnonymous(method string) {
+	request := this.transport.request
+	this.So(request.Method, should.Equal, method)
+	this.So(request.URL.String(), should.Equal, "https://storage.googleapis.com/bucket/package/manifest.json")
+	this.So(request.Header.Get("Authorization"), should.BeEmpty)
+}
+
+func (this *GoogleCloudStorageClientFixture) TestDownloadWithoutCredentialsIsSentAnonymously() {
+	this.withoutCredentials()
+	body, err := this.client.Download(context.Background(), this.address)
+	this.So(err, should.BeNil)
+	this.So(body, should.NotBeNil)
+	this.assertAnonymous("GET")
+}
+
+func (this *GoogleCloudStorageClientFixture) TestSeekWithoutCredentialsIsSentAnonymously() {
+	this.withoutCredentials(http.StatusPartialContent)
+	this.transport.status = http.StatusPartialContent
+	_, err := this.client.Seek(context.Background(), this.address, 10, 19)
+	this.So(err, should.BeNil)
+	this.assertAnonymous("GET")
+	this.So(this.transport.request.Header.Get("Range"), should.Equal, "bytes=10-19")
+}
+
+func (this *GoogleCloudStorageClientFixture) TestSizeWithoutCredentialsIsSentAnonymously() {
+	this.withoutCredentials()
+	_, err := this.client.Size(context.Background(), this.address)
+	this.So(err, should.BeNil)
+	this.assertAnonymous("HEAD")
+}
+
+func (this *GoogleCloudStorageClientFixture) TestUploadWithoutCredentialsFailsWithoutSending() {
+	this.withoutCredentials()
+	err := this.upload(nil)
+	this.So(errors.Is(err, gcs.ErrCredentialsFailure), should.BeTrue)
+	this.So(this.transport.request, should.BeNil)
+}
+
+func (this *GoogleCloudStorageClientFixture) TestUnreadableCredentialsAreNotReplacedByAnonymousAccess() {
+	reader := &fakeCredentialsReader{err: errors.New("unable to read file specified in [GOOGLE_APPLICATION_CREDENTIALS]")}
+	this.client = NewGoogleCloudStorageClient(&http.Client{Transport: this.transport},
+		NewRefreshingCredentials(reader, "", DefaultCredentialsMaxAge), []int{http.StatusOK})
+	_, err := this.client.Download(context.Background(), this.address)
+	this.So(err, should.NotBeNil)
+	this.So(this.transport.request, should.BeNil)
+}
+
+func (this *GoogleCloudStorageClientFixture) TestAnonymousRefusalIsNotRetryableAndExplainsItself() {
+	this.withoutCredentials()
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		this.transport.status = status
+
+		_, downloadErr := this.client.Download(context.Background(), this.address)
+		_, seekErr := this.client.Seek(context.Background(), this.address, 0, 1)
+		_, sizeErr := this.client.Size(context.Background(), this.address)
+
+		for _, err := range []error{downloadErr, seekErr, sizeErr} {
+			this.So(errors.Is(err, model.ErrRetryable), should.BeFalse)
+			this.So(err.Error(), should.ContainSubstring, "no Google credentials were found")
+			statusErr, ok := errors.AsType[*model.StatusCodeError](err)
+			this.So(ok, should.BeTrue)
+			this.So(statusErr.StatusCode(), should.Equal, status)
+		}
+	}
+}
+
+func (this *GoogleCloudStorageClientFixture) TestAnonymousNotFoundIsStillNotFound() {
+	this.withoutCredentials()
+	this.transport.status = http.StatusNotFound
+	_, err := this.client.Download(context.Background(), this.address)
+	this.So(errors.Is(err, model.ErrNotFound), should.BeTrue)
+	this.So(errors.Is(err, model.ErrRetryable), should.BeFalse)
+}
+
+func (this *GoogleCloudStorageClientFixture) TestForbiddenWithCredentialsDoesNotMentionAnonymousAccess() {
+	this.transport.status = http.StatusForbidden
+	_, err := this.client.Download(context.Background(), this.address)
+	this.So(err.Error(), should.NotContainSubstring, "no Google credentials")
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 
 type fakeTransport struct {
